@@ -184,6 +184,37 @@ func TestACachedAddressBlamesNobody(t *testing.T) {
 	}
 }
 
+// A refused certificate is ours, and on a timer that can run to hours: the
+// line says so and says when, where "issuing" would promise under a minute.
+func TestARefusedCertificateSaysWhenItRetries(t *testing.T) {
+	at := time.Now().Add(9*time.Minute + 30*time.Second)
+	line := func(d domainStatus) string {
+		out := capture(t, func() {
+			printStatusTable(statusResp{Project: "shop", ProjectID: "9v3juxz0",
+				Services: []serviceStatus{svc("web", d)}})
+		})
+		for _, l := range strings.Split(out, "\n") {
+			if strings.Contains(l, "└") {
+				return l
+			}
+		}
+		return ""
+	}
+	d := domainStatus{URL: "https://shop.example.com", Domain: "shop.example.com",
+		State: "retrying", BlockedOn: "gagarin", RetryAt: &at}
+	if got := line(d); !strings.Contains(got, "certificate refused, retrying in 10m (us)") {
+		t.Errorf("the line does not say when the certificate is tried again: %q", got)
+	}
+	if got := line(d); !strings.HasPrefix(strings.TrimSpace(got), "○") {
+		t.Errorf("a refused certificate is marked as done: %q", got)
+	}
+	past := time.Now().Add(-time.Minute)
+	d.RetryAt = &past
+	if got := line(d); !strings.Contains(got, "certificate refused, retrying (us)") {
+		t.Errorf("a retry already due still counts down: %q", got)
+	}
+}
+
 // The regression the sub-row shape exists to prevent: an address is not a cell,
 // so a long hostname must not stretch the columns the services line up in.
 func TestALongAddressDoesNotStretchTheTable(t *testing.T) {

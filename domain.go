@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 )
 
 // cmdDomainAdd gives a service an address. An empty domain asks for the generated
@@ -161,7 +162,7 @@ func cmdDomainList(ref string) error {
 	for _, sv := range out.Services {
 		for _, d := range sv.Domains {
 			found = true
-			fmt.Printf("%-34s %-10s %s\n", d.Domain, sv.Name, describeDomainState(d.State, d.BlockedOn))
+			fmt.Printf("%-34s %-10s %s\n", d.Domain, sv.Name, describeDomainState(d))
 			fmt.Printf("  %s\n", d.Sentence)
 			// The sentence says "the record below", so the record has to be
 			// below. It is carried only for the states somebody can act on,
@@ -185,12 +186,22 @@ func cmdDomainList(ref string) error {
 // implies the platform is working on it, and for two of the four states the
 // platform can do nothing at all until somebody edits a DNS record — and for
 // one, a resolver's cache catching up, nobody can do anything but wait.
-func describeDomainState(state, blockedOn string) string {
-	switch state {
+func describeDomainState(d domainStatus) string {
+	switch d.State {
 	case "ok":
 		return "ok"
 	case "issuing":
 		return "issuing certificate (us)"
+	case "retrying":
+		// Let's Encrypt refused the last order and the next is on a timer.
+		// When, because that is the whole difference from "issuing": this
+		// one can be hours, and the sentence (gg domain) says why.
+		if d.RetryAt != nil {
+			if in := retryIn(*d.RetryAt); in != "" {
+				return "certificate refused, retrying " + in + " (us)"
+			}
+		}
+		return "certificate refused, retrying (us)"
 	case "dns_elsewhere":
 		return "DNS points elsewhere (you)"
 	case "waiting_dns":
@@ -201,10 +212,28 @@ func describeDomainState(state, blockedOn string) string {
 		// because the one thing not to do is go and change the record.
 		return "waiting for cache revalidation"
 	default:
-		if blockedOn != "" {
-			return state + " (" + blockedOn + ")"
+		if d.BlockedOn != "" {
+			return d.State + " (" + d.BlockedOn + ")"
 		}
-		return state
+		return d.State
+	}
+}
+
+// retryIn is how long until a refused certificate is ordered again, as "in
+// 5m". Minutes, where until (credentials_cmd.go) counts hours, because the
+// first retries are minutes apart. Empty once it is due: the order is going
+// out, and "retrying" alone says so.
+func retryIn(t time.Time) string {
+	d := time.Until(t)
+	switch {
+	case d <= 0:
+		return ""
+	case d < time.Minute:
+		return "in under a minute"
+	case d < time.Hour:
+		return fmt.Sprintf("in %dm", int(d.Minutes())+1)
+	default:
+		return fmt.Sprintf("in %dh%02dm", int(d.Hours()), int(d.Minutes())%60)
 	}
 }
 

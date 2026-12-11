@@ -668,6 +668,9 @@ type domainStatus struct {
 	BlockedOn string            `json:"blocked_on"`
 	Sentence  string            `json:"sentence"`
 	DNS       map[string]string `json:"dns"`
+	// RetryAt is when the next certificate order goes out, set only while a
+	// refused one is being waited out ("retrying").
+	RetryAt *time.Time `json:"retry_at"`
 }
 
 // Named rather than anonymous so the renderers in status.go can take one.
