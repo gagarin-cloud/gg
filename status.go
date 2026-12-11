@@ -688,7 +688,7 @@ func domainLine(d domainStatus) string {
 	}
 	out := mark + "  └ " + url
 	if d.State != "ok" {
-		out += "   " + describeDomainState(d.State, d.BlockedOn)
+		out += "   " + describeDomainState(d)
 	}
 	return out
 }
